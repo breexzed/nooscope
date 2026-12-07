@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🦠</text></svg>">
+    
+    <title>Noöscope</title>
+    <script>
+        // Share links can point at the site root: /?backend=... or /?data=... open the viewer.
+        if (/[?&](backend|data)=/.test(location.search)) location.replace('viewer.html' + location.search);
+    </script>
+  <script type="module" crossorigin src="./assets/main.4e4d36ec.js"></script>
+  <link rel="modulepreload" href="./assets/style.7f2dd081.js">
+  <link rel="modulepreload" href="./assets/message-format.7f11f58a.js">
+  <link rel="modulepreload" href="./assets/threadToMessages.a9080c3f.js">
+  <link rel="modulepreload" href="./assets/threadToMessages.2906922b.js">
+  <link rel="modulepreload" href="./assets/commentsToMessages.165a8561.js">
+  <link rel="modulepreload" href="./assets/EmbeddingVisualizer.81dd716d.js">
+  <link rel="stylesheet" href="./assets/style.b7769e33.css">
+  <link rel="stylesheet" href="./assets/EmbeddingVisualizer.f5651235.css">
+</head>
+<body class="app-dark font-sans antialiased min-h-screen">
+
+    <header class="border-b border-zinc-900">
+        <div class="max-w-6xl mx-auto px-5 h-14 flex items-center justify-between">
+            <a href="./" class="flex items-baseline gap-3">
+                <span class="text-lg font-semibold tracking-tight text-zinc-100">Noöscope</span>
+                <span class="hidden sm:inline text-xs text-zinc-500">Open Research Institute</span>
+            </a>
+            <nav class="flex items-center gap-2">
+                <button id="keys-open" type="button" class="app-btn-ghost">Your keys <span id="keys-summary" class="text-zinc-500"></span></button>
+                <a href="https://github.com/Open-Research-Institute/nooscope" target="_blank" rel="noopener noreferrer" class="app-btn-ghost">GitHub</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="max-w-6xl mx-auto px-5">
+
+        <!-- Run -->
+        <section class="pt-16 sm:pt-24 pb-10">
+            <p class="app-label">Map a conversation</p>
+            <h1 class="mt-3 text-3xl sm:text-5xl font-semibold tracking-tight text-zinc-50 max-w-3xl">See what a conversation is about.</h1>
+            <p class="mt-4 text-zinc-400 max-w-2xl leading-relaxed">
+                Paste a link. Noöscope collects the posts, places each one by its meaning, and draws them as a map:
+                posts that say similar things land near each other. It runs in this browser, with your own keys.
+            </p>
+
+            <form id="run-form" class="mt-8 flex flex-col sm:flex-row gap-3 max-w-3xl">
+                <input id="link-input" type="url" required autocomplete="off" spellcheck="false" class="app-input text-base py-3"
+                    placeholder="https://news.ycombinator.com/item?id=…">
+                <button id="run-btn" type="submit" class="app-btn py-3 whitespace-nowrap">Map it</button>
+            </form>
+            <div class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-zinc-500 max-w-3xl">
+                <span>Hacker News thread · Bluesky post · YouTube video · x.com profile · Substack publication</span>
+                <label class="flex items-center gap-2">Layout
+                    <select id="method-select" class="bg-zinc-950 border border-zinc-800 rounded-md px-2 py-1 text-zinc-300 text-sm">
+                        <option value="pca" selected>PCA (fast)</option>
+                        <option value="umap">UMAP (slow on big sets)</option>
+                    </select>
+                </label>
+            </div>
+
+            <!-- Steps: src/app/app.js sets each one's data-state and detail -->
+            <div id="steps" class="mt-10 flex gap-4 max-w-3xl">
+                <div class="app-step" data-step="collect" data-state="idle"><b>1 · Collect</b><span class="step-detail">waiting</span></div>
+                <div class="app-step" data-step="embed" data-state="idle"><b>2 · Embed</b><span class="step-detail">waiting</span></div>
+                <div class="app-step" data-step="project" data-state="idle"><b>3 · Place</b><span class="step-detail">waiting</span></div>
+                <div class="app-step" data-step="view" data-state="idle"><b>4 · View</b><span class="step-detail">waiting</span></div>
+            </div>
+
+            <div id="error-box" class="hidden mt-6 max-w-3xl border border-red-500/40 bg-red-500/10 rounded-xl px-5 py-4">
+                <p id="error-title" class="font-semibold text-red-300"></p>
+                <p id="error-detail" class="mt-1 text-sm text-red-200/80"></p>
+            </div>
+        </section>
+
+        <!-- Result: a map, or word counts -->
+        <section id="result" class="hidden pb-16">
+            <div class="flex flex-wrap items-end justify-between gap-3 mb-3">
+                <div>
+                    <p class="app-label" id="result-kind">Map</p>
+                    <p id="result-summary" class="mt-1 text-zinc-200"></p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <a id="open-full" class="app-btn-ghost" target="_blank" rel="noopener">Open in the full viewer</a>
+                    <a id="download-result" class="app-btn-ghost">Download</a>
+                </div>
+            </div>
+
+            <div id="map-panel" class="hidden relative app-panel overflow-hidden">
+                <div id="map" class="h-[70vh] min-h-[420px] w-full"></div>
+                <div class="absolute top-3 left-3 right-3 sm:right-auto sm:w-80">
+                    <input id="map-search" type="search" class="app-input bg-zinc-950/90 backdrop-blur text-sm" placeholder="Highlight posts matching…">
+                </div>
+                <div id="map-legend" class="absolute bottom-3 left-3 max-w-[70%] bg-zinc-950/85 backdrop-blur border border-zinc-800 rounded-lg px-3 py-2 text-xs text-zinc-300 space-y-1"></div>
+                <p class="absolute bottom-3 right-3 text-[11px] text-zinc-500 bg-zinc-950/70 rounded px-2 py-1">hover a dot to read it · click to open it</p>
+            </div>
+
+            <div id="words-panel" class="hidden app-panel p-5 sm:p-6"></div>
+        </section>
+
+        <!-- From X -->
+        <section class="py-14 border-t border-zinc-900 grid md:grid-cols-2 gap-10">
+            <div>
+                <p class="app-label">Conversations on X</p>
+                <h2 class="mt-3 text-2xl font-semibold text-zinc-100">Use the bookmarklet</h2>
+                <p class="mt-3 text-zinc-400 leading-relaxed">
+                    X only shows replies to someone who is logged in, so this page can't fetch them. The bookmarklet
+                    reads them from your own X tab and hands them to this page. On Bluesky, YouTube and Hacker News it
+                    just opens this page with the link filled in.
+                </p>
+                <a id="bookmarklet" href="" class="mt-6 inline-flex items-center gap-2 rounded-lg px-4 py-2.5 font-semibold border border-amber-400/60 text-amber-300 hover:bg-amber-400/10 cursor-move" title="Drag me to your bookmarks bar">🦠 Noöscope</a>
+            </div>
+            <ol class="space-y-4 text-zinc-300 md:pt-9">
+                <li class="flex gap-4"><span class="font-mono text-amber-300">1</span><span>Drag <b class="text-zinc-100">🦠 Noöscope</b> to your bookmarks bar.</span></li>
+                <li class="flex gap-4"><span class="font-mono text-amber-300">2</span><span>Open a post on x.com and click the bookmark. The page scrolls and collects replies; press <b class="text-zinc-100">Stop</b> when you have enough.</span></li>
+                <li class="flex gap-4"><span class="font-mono text-amber-300">3</span><span>This page opens, receives the posts and maps them. Keep the X tab open until it does.</span></li>
+            </ol>
+        </section>
+
+        <!-- Run it yourself -->
+        <section class="py-14 border-t border-zinc-900 grid md:grid-cols-2 gap-10">
+            <div>
+                <p class="app-label">Run it yourself</p>
+                <h2 class="mt-3 text-2xl font-semibold text-zinc-100">The same page, on your machine</h2>
+                <p class="mt-3 text-zinc-400 leading-relaxed">
+                    x.com profiles (read from the <a class="app-link" href="https://www.community-archive.org/" target="_blank" rel="noopener">Community Archive</a>)
+                    and Substack need a small relay, because those sites don't let a browser page call them. The relay
+                    is one file with no dependencies, and it keeps nothing. Run it, then put its address under
+                    <i>Your keys</i>.
+                </p>
+            </div>
+            <pre class="app-code"><code>git clone https://github.com/Open-Research-Institute/nooscope
+cd nooscope && npm install
+npm run dev                         # this page, at localhost:5173
+node byo-backend/relay/relay.mjs    # the relay, at localhost:8788</code></pre>
+        </section>
+    </main>
+
+    <footer class="border-t border-zinc-900">
+        <div class="max-w-6xl mx-auto px-5 py-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-zinc-500">
+            <a class="hover:text-zinc-300" href="https://openresearchinstitute.org" target="_blank" rel="noopener">Open Research Institute</a>
+            <a class="hover:text-zinc-300" href="viewer.html">Map viewer (open a map file)</a>
+            <a class="hover:text-zinc-300" href="lexicon.html">Word-count page</a>
+        </div>
+    </footer>
+
+    <!-- Your keys -->
+    <dialog id="keys-dialog" class="bg-zinc-900 text-zinc-200 border border-zinc-700 rounded-xl p-0 w-[min(32rem,92vw)] backdrop:bg-black/70">
+        <form method="dialog" class="p-6 space-y-5">
+            <div>
+                <h2 class="text-lg font-semibold text-zinc-100">Your keys</h2>
+                <p class="mt-1 text-sm text-zinc-400">Kept in this browser only (localStorage). Each key goes only to its own service; the Community Archive key passes through the relay on the way.</p>
+            </div>
+            <label class="block space-y-1.5"><span class="app-label">OpenAI · for maps</span>
+                <input id="key-openai" type="password" autocomplete="off" class="app-input font-mono text-sm" placeholder="sk-…"></label>
+            <label class="block space-y-1.5"><span class="app-label">YouTube Data API · for YouTube links</span>
+                <input id="key-youtube" type="password" autocomplete="off" class="app-input font-mono text-sm" placeholder="AIza…"></label>
+            <label class="block space-y-1.5"><span class="app-label">Community Archive · for x.com profiles</span>
+                <input id="key-ca" type="password" autocomplete="off" class="app-input font-mono text-sm" placeholder="cak_…"></label>
+            <label class="block space-y-1.5"><span class="app-label">Relay address · for x.com profiles and Substack</span>
+                <input id="relay-url" type="url" autocomplete="off" class="app-input font-mono text-sm" placeholder="http://localhost:8788"></label>
+            <div class="flex justify-end"><button class="app-btn" value="close">Done</button></div>
+        </form>
+    </dialog>
+
+    
+    
+</body>
+</html>
