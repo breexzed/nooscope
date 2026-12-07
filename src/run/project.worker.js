@@ -1,5 +1,5 @@
 // Runs the projection step (src/pipeline/project.mjs, the same code the terminal pipeline uses)
-// off the page's main thread, so the run page stays responsive while UMAP or PCA works.
+// off the page's main thread, so the page stays responsive while UMAP or PCA works.
 //
 // In:  { embedded: { version, sources, items (each with .embedding) }, method }
 // Out: { type: 'log', message } while working, then { type: 'done', result } (Contract 2)

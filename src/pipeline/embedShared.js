@@ -1,5 +1,5 @@
 // The parts of embedding that run the same in Node (scripts/pipeline.mjs, via embed.mjs) and in
-// the browser (run.html, via src/run/main.js): turning collector exports into items, and asking
+// the browser (index.html, via src/run/engine.js): turning collector exports into items, and asking
 // OpenAI for one batch of vectors. No file system, no cache: callers add those if they want them.
 import { messagesToViewerItems } from '../shared/toViewerItem.js';
 

@@ -376,11 +376,11 @@ import { createContext, createMessage } from '../../shared/message-format.js';
                 setTimeout(() => document.getElementById('postscope-overlay')?.remove(), 1500);
             };
 
-            // Hand the posts to Noöscope's run page (run.html) instead of a download page, when the
-            // bookmarklet told us where it lives. Protocol (postMessage, run page's origin only):
-            //   run page → here: 'nooscope:ready' (repeated until answered)
-            //   here → run page: 'nooscope:posts' { data: exportData }
-            //   run page → here: 'nooscope:received', or 'nooscope:rejected' { reason }
+            // Hand the posts to Noöscope's app page (index.html) instead of a download page, when the
+            // bookmarklet told us where it lives. Protocol (postMessage, app page's origin only):
+            //   app page → here: 'nooscope:ready' (repeated until answered)
+            //   here → app page: 'nooscope:posts' { data: exportData }
+            //   app page → here: 'nooscope:received', or 'nooscope:rejected' { reason }
             // Fails loudly on this side: pop-up blocked, or no answer within HANDOFF_TIMEOUT_MS.
             const runUrl = window.__nooscopeRunUrl;
             const HANDOFF_TIMEOUT_MS = 20000;

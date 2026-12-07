@@ -3,9 +3,17 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { getColorForSource } from '../shared/sourceColors.js';
 import { computeBounds, renderReachOnlyMask } from '../services/densityDiff.js';
 
+// Colours for the map itself. 'light' is the viewer's look (unchanged); 'dark' is the app page's.
+// palette: source colours by source index; null means src/shared/sourceColors.js decides.
+const THEMES = {
+    light: { background: '#f1f5f9', labelText: '#0f172a', labelHalo: 'rgba(255, 255, 255, 0.9)', dimmed: '#cbd5e1', highlight: '#0ea5e9', palette: null },
+    dark: { background: '#09090b', labelText: '#e4e4e7', labelHalo: 'rgba(9, 9, 11, 0.9)', dimmed: '#3f3f46', highlight: '#fbbf24', palette: ['#fbbf24', '#38bdf8', '#f472b6', '#a3e635', '#c084fc', '#2dd4bf', '#fb7185', '#facc15'] },
+};
+
 export class EmbeddingVisualizer {
-    constructor({ containerId }) {
+    constructor({ containerId, theme = 'light' }) {
         this.containerId = containerId;
+        this.theme = THEMES[theme] || THEMES.light;
         this.popup = null; // To hold the popup instance
 
         this.map = new maplibregl.Map({
@@ -71,7 +79,7 @@ export class EmbeddingVisualizer {
         this.map.addLayer({
             'id': 'background',
             'type': 'background',
-            'paint': { 'background-color': '#f1f5f9' } // slate-100
+            'paint': { 'background-color': this.theme.background }
         }, this.map.getStyle().layers[0]?.id); // Add it at the bottom
     }
 
@@ -133,8 +141,8 @@ export class EmbeddingVisualizer {
         this.map.addSource('points', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
         this.map.addSource('highlight-point', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
 
-        const pointLabelTextColor = '#0f172a'; // slate-900
-        const pointLabelHaloColor = 'rgba(255, 255, 255, 0.9)';
+        const pointLabelTextColor = this.theme.labelText;
+        const pointLabelHaloColor = this.theme.labelHalo;
 
         this.map.addLayer({
             id: 'point-labels',
@@ -160,21 +168,26 @@ export class EmbeddingVisualizer {
                 'circle-radius': 18,
                 'circle-color': 'rgba(0,0,0,0)',
                 'circle-stroke-width': 4,
-                'circle-stroke-color': '#0ea5e9' // sky-500
+                'circle-stroke-color': this.theme.highlight
             }
         });
     }
 
-    // Colors come from the label + the total source count (via getColorForSource,
+    // Colors come from the label + the total source count (the theme's palette, else getColorForSource,
     // see src/shared/sourceColors.js — edit SOURCE_COLOR_PALETTE there to customize),
     // not from which labels happen to be present in the current (possibly filtered/
     // hidden) view — otherwise a source's color would shift whenever another source
     // gets hidden or filtered out.
+    // The colour a source's dots get, for legends drawn outside the map.
+    colorFor(label, sourceCount) {
+        return this.theme.palette?.[label] ?? getColorForSource(label, sourceCount);
+    }
+
     _generateColorScale(labels, sourceCount) {
         const uniqueLabels = [...new Set(labels)];
         const colorScale = ['match', ['get', 'cluster_label']];
         uniqueLabels.forEach(label => {
-            colorScale.push(label, getColorForSource(label, sourceCount));
+            colorScale.push(label, this.colorFor(label, sourceCount));
         });
         colorScale.push('#0f172a'); // Fallback
         return colorScale;
@@ -231,7 +244,7 @@ export class EmbeddingVisualizer {
 
         const isMatch = ['get', 'match'];
         const colorExpression = query
-            ? ['case', isMatch, this._generateColorScale(labels, sourceCount), '#cbd5e1']
+            ? ['case', isMatch, this._generateColorScale(labels, sourceCount), this.theme.dimmed]
             : this._generateColorScale(labels, sourceCount);
         const opacityExpression = query ? ['case', isMatch, 1, 0.25] : 1;
 

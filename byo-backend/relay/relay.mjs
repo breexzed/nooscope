@@ -1,4 +1,4 @@
-// Collector relay for the nooscope run page (run.html).
+// Collector relay for the nooscope app page (index.html).
 //
 // Some sources' APIs send no CORS headers, so a browser page can't call them. This relay makes
 // the call for the page and passes the answer back with CORS headers added. It keeps nothing:

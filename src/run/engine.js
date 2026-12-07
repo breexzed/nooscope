@@ -1,15 +1,16 @@
-// The run page: link in → collect → embed → place → view, all in this tab.
+// Noöscope's in-browser engine: link in → collect → embed → place (or count words), with no page
+// code in it. A page drives it through runAnalysis() and receiveFromX(), and gets told what each step
+// is doing through onStep(step, state, detail). src/app/app.js is the page that uses it.
 //
-//   Collect: the existing browser collectors (HN, Bluesky, YouTube); through the relay, Community
-//            Archive (x.com profile links) and Substack (any other link: tried as a publication);
-//            or posts handed over by the X bookmarklet (?from=x).
+//   Collect: the browser collectors (HN, Bluesky, YouTube); through the relay, Community Archive
+//            (x.com profile links) and Substack (any other link is tried as a publication);
+//            or posts handed over by the X bookmarklet.
 //   Embed:   OpenAI embeddings, called straight from the browser with the user's own key.
 //   Place:   src/pipeline/project.mjs in a Web Worker (PCA or UMAP).
-//   View:    the existing viewer, in an iframe, reading the result from a blob: URL.
+//   Words:   src/pipeline/lexicon.mjs (word counts), for essays (Substack), as agreed on issue #5.
 //
 // Nothing is sent to or kept on an ORI server except the Community Archive and Substack requests,
-// which pass through the relay. The hand-offs between steps are Contract 1 (posts) and Contract 2 (map), in
-// memory. Every failure stops the run and says what broke and what to do about it.
+// which pass through the relay. Every failure is a RunError: what broke, and what to do about it.
 import * as hn from '../collectors/hackernews/api.js';
 import { threadToMessages as hnToMessages } from '../collectors/hackernews/threadToMessages.js';
 import * as bsky from '../collectors/bluesky/api.js';
@@ -23,13 +24,14 @@ import { createContext } from '../shared/message-format.js';
 import { OPENAI_EMBEDDINGS_URL, batchRanges, stageItems, fetchEmbeddingBatch } from '../pipeline/embedShared.js';
 import { lexiconItems } from '../pipeline/lexicon.mjs';
 
+
 const X_HANDOFF_TIMEOUT_MS = 20_000;
 const CA_MAX_TWEETS = 2000;
 const CA_WINDOW_DAYS = 30;
 const X_RESERVED_PATHS = new Set(['home', 'search', 'explore', 'notifications', 'messages', 'settings', 'i', 'compose', 'login']);
 
 // Stored keys and settings. localStorage is this frontend's choice to remember them for the user.
-const STORE = {
+export const STORE = {
     openai: 'nooscope:openai-api-key',
     youtube: 'noscope:youtube-api-key', // same name the YouTube page already uses
     ca: 'nooscope:ca-api-key',
@@ -39,73 +41,19 @@ const STORE = {
     xOrigins: 'nooscope:x-origins',
     substackMax: 'nooscope:substack-max', // stop after n essays (default: all)
 };
-const store = {
+export const store = {
     get: (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } },
     set: (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch { /* private mode */ } },
 };
 
-const $ = (id) => document.getElementById(id);
-const params = new URLSearchParams(location.search);
-
 // A failure the user can act on: what broke, and what to do.
-class RunError extends Error {
+export class RunError extends Error {
     constructor(title, detail) { super(title); this.title = title; this.detail = detail; }
-}
-
-// ---------- UI ----------
-
-// state: active | done | failed | skipped (a step this kind of run doesn't use) | anything else = waiting
-function setStep(name, state, detail) {
-    const el = document.querySelector(`[data-step="${name}"]`);
-    el.classList.remove('border-sky-500', 'border-green-600', 'border-red-500', 'border-slate-200');
-    el.classList.add({ active: 'border-sky-500', done: 'border-green-600', failed: 'border-red-500' }[state] || 'border-slate-200');
-    el.classList.toggle('opacity-50', state === 'skipped');
-    if (detail !== undefined) el.querySelector('.step-detail').textContent = detail;
-}
-
-const STEP_TITLES = {
-    map: { collect: '1 · Collect', embed: '2 · Embed', project: '3 · Place', view: '4 · View' },
-    words: { collect: '1 · Collect', embed: '2 · Count words', project: '3 · Place', view: '4 · View' },
-};
-function resetSteps(analysis = 'map') {
-    for (const s of ['collect', 'embed', 'project', 'view']) {
-        document.querySelector(`[data-step="${s}"] b`).textContent = STEP_TITLES[analysis][s];
-        setStep(s, 'idle', 'waiting');
-    }
-    $('error-box').classList.add('hidden');
-}
-
-function fail(step, err) {
-    const title = err instanceof RunError ? err.title : `${step[0].toUpperCase()}${step.slice(1)} failed`;
-    const detail = err instanceof RunError ? err.detail : err.message;
-    setStep(step, 'failed', 'failed');
-    $('error-title').textContent = title;
-    $('error-detail').textContent = detail;
-    $('error-box').classList.remove('hidden');
-    console.error(`[run] ${step}:`, err);
-}
-
-function setupKeys() {
-    const fields = [['key-openai', STORE.openai], ['key-youtube', STORE.youtube], ['key-ca', STORE.ca], ['relay-url', STORE.relay]];
-    for (const [id, key] of fields) {
-        $(id).value = store.get(key);
-        $(id).addEventListener('change', () => { store.set(key, $(id).value.trim()); summarizeKeys(); });
-    }
-    const relayParam = params.get('relay');
-    if (relayParam && !store.get(STORE.relay)) { store.set(STORE.relay, relayParam); $('relay-url').value = relayParam; }
-    summarizeKeys();
-    if (!store.get(STORE.openai)) $('keys-panel').open = true;
-}
-
-function summarizeKeys() {
-    const have = [['OpenAI', STORE.openai], ['YouTube', STORE.youtube], ['Community Archive', STORE.ca]]
-        .filter(([, k]) => store.get(k)).map(([n]) => n);
-    $('keys-summary').textContent = have.length ? `· saved: ${have.join(', ')}` : '· none saved yet';
 }
 
 // ---------- Collect (link → Contract 1) ----------
 
-function classifyLink(raw) {
+export function classifyLink(raw) {
     let url;
     try { url = new URL(raw.trim()); } catch {
         throw new RunError('That isn’t a link', 'Paste a full link, starting with https://');
@@ -130,7 +78,7 @@ function classifyLink(raw) {
     return { kind: 'substack', url: url.href, host };
 }
 
-async function collect(link, log) {
+export async function collect(link, log) {
     if (link.kind === 'hackernews') {
         const thread = await hn.fetchThreadForUrl(link.url, log);
         return { context: createContext({ collector: 'hackernews', source: link.url }), messages: hnToMessages(thread) };
@@ -199,13 +147,13 @@ async function collect(link, log) {
 }
 
 // The relay address, without a trailing slash. Older versions stored it with /ca on the end.
-function relayBase() {
+export function relayBase() {
     return store.get(STORE.relay).replace(/\/+$/, '').replace(/\/ca$/, '');
 }
 
 // ---------- Embed (Contract 1 → items with vectors) ----------
 
-async function embed(stagedFiles, log) {
+export async function embed(stagedFiles, log) {
     const apiKey = store.get(STORE.openai);
     if (!apiKey) throw new RunError('OpenAI key missing', 'Placing posts by meaning needs your OpenAI key. Add it under "Your keys". It stays in this browser.');
     const endpoint = store.get(STORE.openaiEndpoint) || OPENAI_EMBEDDINGS_URL;
@@ -233,7 +181,7 @@ async function embed(stagedFiles, log) {
 
 // ---------- Place (items → Contract 2), in a worker ----------
 
-function project(embedded, method, log) {
+export function project(embedded, method, log) {
     return new Promise((resolve, reject) => {
         const worker = new Worker(new URL('./project.worker.js', import.meta.url), { type: 'module' });
         worker.onmessage = ({ data }) => {
@@ -247,104 +195,11 @@ function project(embedded, method, log) {
     });
 }
 
-// ---------- View (Contract 2 → viewer) ----------
+// ---------- X hand-off ----------
+// The bookmarklet on x.com opens this page with ?from=x, waits for 'nooscope:ready', then posts the
+// export. This side announces itself until the posts arrive, and fails loudly if they never do.
 
-// Both result pages read ?data=<url>: the map viewer (Contract 2) and the word-count page
-// (Contract 3, src/pipeline/lexicon.mjs). The result is handed over as a blob: URL.
-let currentBlobUrl = null;
-function view(result, { page, fileName, summary, linkText }) {
-    if (currentBlobUrl) URL.revokeObjectURL(currentBlobUrl);
-    currentBlobUrl = URL.createObjectURL(new Blob([JSON.stringify(result)], { type: 'application/json' }));
-    const frame = $('viewer-frame');
-    return new Promise((resolve) => {
-        frame.onload = () => resolve();
-        frame.src = `${page}?data=${encodeURIComponent(currentBlobUrl)}`;
-        $('download-map').href = currentBlobUrl;
-        $('download-map').download = fileName;
-        $('download-map').textContent = linkText;
-        $('result-summary').textContent = summary;
-        $('result').classList.remove('hidden');
-    });
-}
-
-// ---------- The run ----------
-
-let running = false;
-// analysis: 'map' (embed + place → map viewer) or 'words' (word counts → word-count page).
-// Essays (Substack) get 'words': they're longer than the embedding model takes, and word counts
-// are the analysis agreed for them on issue #5.
-async function runFrom(collectStep, { analysis = 'map' } = {}) {
-    if (running) return;
-    running = true;
-    $('run-btn').disabled = true;
-    resetSteps(analysis);
-    const method = $('method-select').value;
-    let step = 'collect';
-    try {
-        // A map needs the OpenAI key: check it before collecting, so nobody waits for a
-        // collection that can't go anywhere.
-        if (analysis === 'map' && !store.get(STORE.openai)) {
-            step = 'embed';
-            $('keys-panel').open = true;
-            throw new RunError('OpenAI key missing', 'Placing posts by meaning needs your OpenAI key. Add it under "Your keys" and run again. It stays in this browser.');
-        }
-        setStep('collect', 'active', 'collecting...');
-        const exportData = await collectStep((m) => setStep('collect', 'active', m));
-        if (!exportData?.messages?.length) throw new RunError('Nothing collected', 'The source returned no posts. Check the link, or try a busier conversation.');
-        setStep('collect', 'done', `${exportData.messages.length} posts`);
-
-        if (analysis === 'words') {
-            step = 'embed';
-            setStep('embed', 'active', 'counting...');
-            const lexicon = lexiconItems([{ fileName: exportData.context.collector, ...exportData }]);
-            const src = lexicon.sources[0];
-            setStep('embed', 'done', `${src.tokenCount.toLocaleString()} words, ${src.vocabSize.toLocaleString()} distinct`);
-            setStep('project', 'skipped', 'skipped: word counts need no placing');
-            step = 'view';
-            setStep('view', 'active', 'opening...');
-            await view(lexicon, {
-                page: 'lexicon.html',
-                fileName: `nooscope-words-${exportData.messages.length}.json`,
-                summary: `Word counts for ${exportData.messages.length} posts from ${src.label}`,
-                linkText: 'Download the word-count file',
-            });
-            setStep('view', 'done', 'word counts below');
-            return;
-        }
-
-        step = 'embed';
-        setStep('embed', 'active', 'starting...');
-        const embedded = await embed([{ fileName: exportData.context.collector, ...exportData }], (m) => setStep('embed', 'active', m));
-        setStep('embed', 'done', `${embedded.items.length} posts`);
-
-        step = 'project';
-        setStep('project', 'active', `${method}...`);
-        const t0 = performance.now();
-        const result = await project(embedded, method, (m) => setStep('project', 'active', m));
-        setStep('project', 'done', `${method}, ${((performance.now() - t0) / 1000).toFixed(1)}s`);
-
-        step = 'view';
-        setStep('view', 'active', 'opening...');
-        await view(result, {
-            page: 'viewer.html',
-            fileName: `nooscope-map-${result.points.length}.json`,
-            summary: `${result.points.length} posts from ${result.sources.map(s => s.label).join(', ')}`,
-            linkText: 'Download the map file',
-        });
-        setStep('view', 'done', 'on the map below');
-    } catch (err) {
-        fail(step, err);
-    } finally {
-        running = false;
-        $('run-btn').disabled = false;
-    }
-}
-
-// ---------- X hand-off (?from=x) ----------
-// The bookmarklet on x.com opens this page, waits for 'nooscope:ready', then posts the export.
-// This side announces itself until the posts arrive, and fails loudly if they never do.
-
-function allowedXOrigins() {
+export function allowedXOrigins() {
     const extra = store.get(STORE.xOrigins).split(',').map(s => s.trim()).filter(Boolean);
     return ['https://x.com', 'https://twitter.com', ...extra];
 }
@@ -353,9 +208,9 @@ function isExport(p) {
     return !!p && typeof p === 'object' && p.context?.collector && Array.isArray(p.messages);
 }
 
-function receiveFromX() {
+export function receiveFromX(log) {
     const origins = allowedXOrigins();
-    runFrom((log) => new Promise((resolve, reject) => {
+    return new Promise((resolve, reject) => {
         if (!window.opener) {
             return reject(new RunError('No X tab to receive posts from',
                 'This page was opened without the X tab that collected the posts (or that tab was closed). Go back to x.com and click the bookmarklet again.'));
@@ -381,22 +236,76 @@ function receiveFromX() {
         };
         function cleanup() { clearInterval(ping); clearTimeout(timer); window.removeEventListener('message', onMessage); }
         window.addEventListener('message', onMessage);
-    }));
+    });
 }
 
-// ---------- Start ----------
+// ---------- The run ----------
 
-window.addEventListener('load', () => {
-    setupKeys();
-    $('run-form').addEventListener('submit', (e) => {
-        e.preventDefault();
-        const raw = $('link-input').value;
-        if (!raw.trim()) return;
-        let analysis = 'map';
-        try { if (classifyLink(raw).kind === 'substack') analysis = 'words'; } catch { /* the collect step reports it */ }
-        runFrom(async (log) => collect(classifyLink(raw), log), { analysis });
-    });
-    const link = params.get('link');
-    if (link) $('link-input').value = link;
-    if (params.get('from') === 'x') receiveFromX();
-});
+// Which analysis a link gets: 'words' (word counts) for Substack essays, which are longer than the
+// embedding model takes; 'map' (embed + place) for everything else. A link that can't be read
+// gets 'map' here; the collect step reports what's wrong with it.
+export function analysisFor(raw) {
+    try { return classifyLink(raw).kind === 'substack' ? 'words' : 'map'; } catch { return 'map'; }
+}
+
+/**
+ * One run, start to finish.
+ *   collectStep: (log) => Promise<Contract 1 export>   (collect(link, log) or receiveFromX(log))
+ *   analysis:    'map' | 'words'
+ *   method:      'pca' | 'umap' (map only)
+ *   onStep:      (step, state, detail) with step collect | embed | project | view and
+ *                state active | done | failed | skipped
+ * Resolves to { analysis, result, collected, fileName, summary }: result is a map (Contract 2:
+ * { version, sources, points }) or word counts (Contract 3: src/pipeline/lexicon.mjs).
+ * Rejects with the error after marking the step it failed on; err.step names that step.
+ */
+export async function runAnalysis({ collectStep, analysis = 'map', method = 'pca', onStep }) {
+    let step = 'collect';
+    try {
+        // A map needs the OpenAI key: check it before collecting, so nobody waits for a
+        // collection that can't go anywhere.
+        if (analysis === 'map' && !store.get(STORE.openai)) {
+            step = 'embed';
+            throw new RunError('OpenAI key missing', 'Placing posts by meaning needs your OpenAI key. Add it under "Your keys" and run again. It stays in this browser.');
+        }
+        onStep('collect', 'active', 'collecting...');
+        const exportData = await collectStep((m) => onStep('collect', 'active', m));
+        if (!exportData?.messages?.length) throw new RunError('Nothing collected', 'The source returned no posts. Check the link, or try a busier conversation.');
+        onStep('collect', 'done', `${exportData.messages.length} posts`);
+        const staged = [{ fileName: exportData.context.collector, ...exportData }];
+
+        if (analysis === 'words') {
+            step = 'embed';
+            onStep('embed', 'active', 'counting...');
+            const lexicon = lexiconItems(staged);
+            const src = lexicon.sources[0];
+            onStep('embed', 'done', `${src.tokenCount.toLocaleString()} words, ${src.vocabSize.toLocaleString()} distinct`);
+            onStep('project', 'skipped', 'skipped: word counts need no placing');
+            return {
+                analysis, result: lexicon, collected: exportData.messages.length,
+                fileName: `nooscope-words-${exportData.messages.length}.json`,
+                summary: `Word counts for ${exportData.messages.length} posts from ${src.label}`,
+            };
+        }
+
+        step = 'embed';
+        onStep('embed', 'active', 'starting...');
+        const embedded = await embed(staged, (m) => onStep('embed', 'active', m));
+        onStep('embed', 'done', `${embedded.items.length} posts`);
+
+        step = 'project';
+        onStep('project', 'active', `${method}...`);
+        const t0 = performance.now();
+        const result = await project(embedded, method, (m) => onStep('project', 'active', m));
+        onStep('project', 'done', `${method}, ${((performance.now() - t0) / 1000).toFixed(1)}s`);
+        return {
+            analysis, result, collected: exportData.messages.length,
+            fileName: `nooscope-map-${result.points.length}.json`,
+            summary: `${result.points.length} posts from ${result.sources.map(s => s.label).join(', ')}`,
+        };
+    } catch (err) {
+        onStep(step, 'failed', 'failed');
+        err.step = step;
+        throw err;
+    }
+}

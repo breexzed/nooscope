@@ -2,65 +2,10 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🦠</text></svg>">
-    <link rel="stylesheet" type="text/css" href="./style.css">
-    <title>Noöscope — Map a conversation</title>
+    <title>Noöscope</title>
+    <!-- The run page moved to the home page. This keeps old links and bookmarklets working: same
+         window, same query (?from=x, ?link=), so the X tab's hand-off still reaches it. -->
+    <script>location.replace('./' + location.search + location.hash);</script>
 </head>
-<body class="bg-slate-100 text-slate-900 font-sans antialiased">
-    <div class="container mx-auto px-4 py-8 max-w-5xl">
-        <header class="mb-6">
-            <h1 class="text-3xl font-bold text-sky-600 tracking-tight">🦠 Map a conversation</h1>
-            <p class="mt-2 text-slate-600">Paste a link. Noöscope collects the replies, places each one by meaning, and shows the map. Everything runs in this tab; nothing is saved on our side.</p>
-        </header>
-
-        <details id="keys-panel" class="bg-white border border-slate-200 rounded-lg shadow-sm p-4 mb-4">
-            <summary class="font-semibold cursor-pointer">Your keys <span id="keys-summary" class="font-normal text-slate-500 text-sm"></span></summary>
-            <p class="text-sm text-slate-600 mt-2">Keys stay in this browser (localStorage). They're sent only to the service they belong to. Community Archive and Substack can't be called from a browser, so those requests go through the relay, which keeps nothing.</p>
-            <div class="grid gap-3 mt-3 sm:grid-cols-2">
-                <label class="text-sm">OpenAI key <span class="text-slate-500">(needed for every map)</span>
-                    <input id="key-openai" type="password" autocomplete="off" placeholder="sk-..." class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"></label>
-                <label class="text-sm">YouTube key <span class="text-slate-500">(YouTube links only)</span>
-                    <input id="key-youtube" type="password" autocomplete="off" class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"></label>
-                <label class="text-sm">Community Archive key <span class="text-slate-500">(x.com profile links)</span>
-                    <input id="key-ca" type="password" autocomplete="off" placeholder="cak_..." class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"></label>
-                <label class="text-sm">Relay <span class="text-slate-500">(Community Archive and Substack)</span>
-                    <input id="relay-url" type="url" placeholder="https://relay.example.org" class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"></label>
-            </div>
-        </details>
-
-        <form id="run-form" class="bg-white border border-slate-200 rounded-lg shadow-sm p-4 flex flex-wrap gap-3">
-            <input id="link-input" type="text" placeholder="A Hacker News, Bluesky or YouTube link, an x.com profile, or a Substack"
-                   class="flex-1 min-w-[16rem] rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500">
-            <select id="method-select" class="rounded-lg border border-slate-300 px-2 py-2 text-sm" title="How posts are placed on the map">
-                <option value="pca">PCA (fast)</option>
-                <option value="umap">UMAP (clusters, slower)</option>
-            </select>
-            <button id="run-btn" type="submit"
-                    class="shrink-0 px-5 py-2 text-sm font-semibold text-white bg-sky-600 rounded-lg shadow-sm hover:bg-sky-700 disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed">Map it</button>
-        </form>
-        <p class="text-xs text-slate-500 mt-2">A conversation on X? Open it on x.com and click the Noöscope bookmarklet: its posts come straight here.</p>
-
-        <ol id="steps" class="mt-6 grid gap-2 sm:grid-cols-4 text-sm">
-            <li data-step="collect" class="step bg-white border border-slate-200 rounded-lg p-3"><b>1 · Collect</b><div class="step-detail text-slate-500">waiting</div></li>
-            <li data-step="embed" class="step bg-white border border-slate-200 rounded-lg p-3"><b>2 · Embed</b><div class="step-detail text-slate-500">waiting</div></li>
-            <li data-step="project" class="step bg-white border border-slate-200 rounded-lg p-3"><b>3 · Place</b><div class="step-detail text-slate-500">waiting</div></li>
-            <li data-step="view" class="step bg-white border border-slate-200 rounded-lg p-3"><b>4 · View</b><div class="step-detail text-slate-500">waiting</div></li>
-        </ol>
-
-        <div id="error-box" role="alert" class="hidden mt-4 border-2 border-red-500 bg-red-50 text-red-800 rounded-lg p-4">
-            <b id="error-title">Something failed</b>
-            <p id="error-detail" class="mt-1 text-sm"></p>
-        </div>
-
-        <div id="result" class="hidden mt-6">
-            <div class="flex items-center justify-between mb-2">
-                <p id="result-summary" class="text-sm text-slate-600"></p>
-                <a id="download-map" class="text-sm font-semibold text-sky-700 underline">Download the map file</a>
-            </div>
-            <iframe id="viewer-frame" title="Noöscope map" class="w-full bg-white border border-slate-200 rounded-lg" style="height: 80vh"></iframe>
-        </div>
-    </div>
-    <script type="module" src="/src/run/main.js"></script>
-</body>
+<body><p>Moved to <a href="./">the home page</a>.</p></body>
 </html>

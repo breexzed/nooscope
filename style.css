@@ -74,3 +74,38 @@
     .history-item-btn.export-item-btn:hover { @apply text-sky-500; }
     .history-item-btn.delete-btn:hover { @apply text-red-500; }
 }
+
+/* The app page (index.html): dark instrument. Scoped to body.app-dark so the other pages keep their look. */
+@layer components {
+    body.app-dark { @apply bg-zinc-950 text-zinc-200; }
+    body.app-dark ::-webkit-scrollbar-track { @apply bg-zinc-950; }
+    body.app-dark ::-webkit-scrollbar-thumb { @apply bg-zinc-800 border-zinc-950; }
+    .app-panel { @apply border border-zinc-800 rounded-xl bg-zinc-900/60; }
+    .app-label { @apply text-[11px] uppercase tracking-[0.18em] text-zinc-500; }
+    .app-input { @apply w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-zinc-100 placeholder-zinc-600 focus:outline-none focus:border-amber-400/70 focus:ring-1 focus:ring-amber-400/40; }
+    .app-btn { @apply inline-flex items-center justify-center gap-2 rounded-lg px-5 py-2.5 font-semibold bg-amber-400 text-zinc-950 hover:bg-amber-300 disabled:opacity-40 disabled:cursor-not-allowed transition-colors; }
+    .app-btn-ghost { @apply inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm text-zinc-300 border border-zinc-800 hover:border-zinc-600 hover:text-zinc-100 transition-colors; }
+    .app-link { @apply text-amber-300 hover:text-amber-200 underline decoration-amber-400/30 underline-offset-4; }
+    .app-code { @apply font-mono text-[13px] bg-zinc-950 border border-zinc-800 rounded-lg p-4 overflow-x-auto text-zinc-300; }
+
+    /* Run steps: data-state is set by src/app/app.js (active | done | failed | skipped | idle). */
+    .app-step { @apply flex-1 min-w-0 border-t-2 border-zinc-800 pt-3 transition-colors; }
+    .app-step b { @apply block text-[11px] uppercase tracking-[0.18em] font-semibold text-zinc-500; }
+    .app-step .step-detail { @apply block mt-1 text-sm font-mono text-zinc-400 truncate; }
+    .app-step[data-state="active"] { @apply border-amber-400; }
+    .app-step[data-state="active"] b { @apply text-amber-300; }
+    .app-step[data-state="done"] { @apply border-zinc-400; }
+    .app-step[data-state="done"] b { @apply text-zinc-300; }
+    .app-step[data-state="failed"] { @apply border-red-500; }
+    .app-step[data-state="failed"] b, .app-step[data-state="failed"] .step-detail { @apply text-red-400; }
+    .app-step[data-state="skipped"] { @apply opacity-40; }
+
+    /* The map's hover card, on the dark page. */
+    body.app-dark .post-popup .maplibregl-popup-content { @apply bg-zinc-900 border-zinc-700 text-zinc-200 shadow-2xl; }
+    body.app-dark .post-popup .maplibregl-popup-tip { border-top-color: #18181b; border-bottom-color: #18181b; }
+    body.app-dark .popup-avatar-placeholder { @apply bg-zinc-800 text-zinc-400; }
+    body.app-dark .popup-author { @apply text-zinc-100; }
+    body.app-dark .popup-timestamp { @apply text-zinc-500; }
+    body.app-dark .popup-body { @apply text-zinc-300; }
+    body.app-dark .popup-footer { @apply text-amber-300; }
+}
